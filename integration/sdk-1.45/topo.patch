@@ -1,0 +1,503 @@
+diff --git a/sdk/include/opxy/userwt_cycle.hpp b/sdk/include/opxy/userwt_cycle.hpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..a53b37bcfc8d0913d0e8cc09cef6b15000304406
+--- /dev/null
++++ b/sdk/include/opxy/userwt_cycle.hpp
+@@ -0,0 +1,11 @@
++#pragma once
++#include <opxy/types.hpp>
++
++namespace userwt {
++inline opxy::u32 width_bits(opxy::i32 control) {
++    return 8u + (control > 0 ? opxy::u32(control) >> 29 : 0u);
++}
++inline bool usable(opxy::u32 frames, opxy::u32 bits) {
++    return frames >= (1u << bits) && (frames & ((1u << bits) - 1u)) == 0;
++}
++}
+diff --git a/sdk/include/opxy/wavetable_surface.hpp b/sdk/include/opxy/wavetable_surface.hpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..c21106d1fa684ad860a538ccb483b1a46a1a785d
+--- /dev/null
++++ b/sdk/include/opxy/wavetable_surface.hpp
+@@ -0,0 +1,22 @@
++#pragma once
++#include <opxy/types.hpp>
++
++namespace opxy { namespace draw {
++const u32 surface_rows = 32, surface_intervals = 32;
++struct TableSurface {
++    u32 rows;
++    i16 heights[surface_rows][surface_intervals + 1];
++};
++// The bank's first cycle is at the near left, its last at the far right.
++inline u32 surface_cycle(u32 row, u32 rows, u32 cycles) {
++    return rows == 1 ? 0 : (row * (cycles - 1) + (rows - 1) / 2) / (rows - 1);
++}
++struct SurfacePoint { i32 x, y; };
++inline SurfacePoint surface_point(const i16* heights, u32 i) {
++    const bool floor = i > surface_intervals;
++    const i32 col = floor ? (i == surface_intervals + 1 ? surface_intervals : 0) : i;
++    return {col * 9 * 1024, (floor ? 32 * 1024 : -i32(heights[col]) * 29 / 32) - col * 384};
++}
++}}
++extern "C" bool opxy_userwt_surface(opxy::u32 track, opxy::u32 bits, opxy::u32 warp,
++                                    opxy::draw::TableSurface* out);
+diff --git a/sdk/platform/opxy-1.2.1/sample_overview.cpp b/sdk/platform/opxy-1.2.1/sample_overview.cpp
+index 5627a25bc8282a77e4d37d54b488270259b5a267..efc0841d2e7366c4f8526adec0a093c67567402b 100644
+--- a/sdk/platform/opxy-1.2.1/sample_overview.cpp
++++ b/sdk/platform/opxy-1.2.1/sample_overview.cpp
+@@ -9,6 +9,7 @@
+ #include "barrier.hpp"
+ #include "stock.hpp"
+ #include "stock_sample.hpp"
++#include "wavetable_surface_cache.hpp"
+ 
+ extern "C" {
+ opxy::u32 sdk_sample_cache_stock_hash(const char*) __asm__("sdk_sample_cache_stock_hash");
+@@ -36,6 +37,7 @@ struct Entry {
+     const void* data;
+ };
+ Entry entries[kTracksOverviewed];
++SurfaceCache surface_cache;
+ 
+ opxy::draw::SampleOverview overview;
+ u32 shown_key;   // the key the GUI's copy is of
+@@ -171,6 +173,7 @@ void sdk_sample_overview_prepare() {
+             const bool same = entry.key == key && entry.owner == object && entry.data == view.data &&
+                               entry.frames == view.frames && entry.rate == view.rate && entry.channels == view.channels;
+             if (!same) read(entry, key, object, view);
++            surface_cache.prepare(track, key, entry.generation, view);
+         } else if (entry.owner) {
+             withdraw(entry);
+         }
+@@ -183,3 +186,14 @@ void sdk_sample_overview_release(const void* object) {
+     for (u32 track = 0; track < kTracksOverviewed; ++track)
+         if (entries[track].owner == object) withdraw(entries[track]);
+ }
++
++extern "C" bool opxy_userwt_surface(u32 track, u32 bits, u32 warp, opxy::draw::TableSurface* out) {
++    if (!out || track >= kTracksOverviewed || bits < 8 || bits > 11 || warp > 32767 ||
++        !shown_key || !overview.loaded || overview.end <= overview.begin || overview.end > overview.frames)
++        return false;
++    const u32 count = overview.end - overview.begin;
++    if (count & ((1u << bits) - 1)) return false;
++    if (surface_cache.want(track, shown_key, overview.generation, overview.begin, count,
++                           bits, warp, overview.reverse != 0)) sdk_sample_overview_wake();
++    return surface_cache.copy(*out);
++}
+diff --git a/sdk/platform/opxy-1.2.1/screen_drawing.hpp b/sdk/platform/opxy-1.2.1/screen_drawing.hpp
+index e26e6de394b2b09caea3f0c79db18b31b2c6e0ec..068d63ce2a7a09da41715a853b3dc2ddcf4504dc 100644
+--- a/sdk/platform/opxy-1.2.1/screen_drawing.hpp
++++ b/sdk/platform/opxy-1.2.1/screen_drawing.hpp
+@@ -4,6 +4,7 @@
+ // frame shape.
+ #pragma once
+ #include "retained_drawing.hpp"
++#include <opxy/wavetable_surface.hpp>
+ #include "screen_header.hpp"
+ #include "note_activity.hpp"
+ #include "amp_envelope.hpp"
+@@ -67,6 +68,29 @@ u32 selected_pad_serial(const Controls& controls) {
+ #include "kit_screen.hpp"
+ namespace opxy { namespace screen { namespace {
+ 
++// A table screen opts in by returning newly published geometry. Its nodes
++// belong to the SVG object and are redrawn through the normal screen pass.
++template<class S, class O> auto apply_table_surface(const S& state, O* o, int)
++    -> decltype(changed_table_surface(state), void()) {
++    const draw::TableSurface* table = changed_table_surface(state);
++    if (!table) return;
++    const u32 points = draw::surface_intervals + 3;
++    using Outline = RetainedDrawing<draw::Frame<1, points, 1, 0, 1>>;
++    for (u32 row = 0; row < table->rows; ++row) {
++        PathNode* node = o->nodes[row];
++        const u32 address = Outline::geometry(node);
++        if (!address) continue;
++        Command* commands = reinterpret_cast<Command*>(address);
++        for (u32 i = 0; i < points; ++i) {
++            const draw::SurfacePoint pt = draw::surface_point(table->heights[row], i);
++            commands[i].x = pt.x;
++            commands[i].y = pt.y;
++        }
++        invalidate(node);
++    }
++}
++template<class S, class O> void apply_table_surface(const S&, O*, ...) {}
++
+ // Machine: ids[] names mutable paths, other nodes, text slots, then palette entries.
+ template <class Machine> struct Drawing {
+     typedef binding::Frame Frame;
+@@ -135,6 +159,7 @@ template <class Machine> struct Drawing {
+         binding::display_render(&display_state, &display_input, &display_frame);
+         if (!binding::display_valid(&display_frame)) return;
+         Renderer::apply(o,display_frame);
++        apply_table_surface(display_state, o, 0);
+         // Keep the drum Shift page blank; other screens share header overrides.
+         if (!controls.choosing) apply_header(&o->base, display_frame);
+     }
+diff --git a/sdk/platform/opxy-1.2.1/userwt_selector.cpp b/sdk/platform/opxy-1.2.1/userwt_selector.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..aa1022f5531955b647bba32aa3b7de8d3c2413db
+--- /dev/null
++++ b/sdk/platform/opxy-1.2.1/userwt_selector.cpp
+@@ -0,0 +1,149 @@
++// Single User Wavetable browser preview on stock 1.2.1. The stock mixer owns
++// its cache reference, replacement, fade, gain, stereo sum and release by key.
++// Only its private preview object's PCM source and read position are adapted.
++#include <opxy/audio.hpp>
++#include <opxy/userwt_cycle.hpp>
++#include "stock.hpp"
++#include "stock_sample.hpp"
++#include "barrier.hpp"
++
++using namespace opxy;
++using namespace opxy::platform;
++extern "C" {
++extern const char userwt_engine_id[] __asm__("userwt_engine_id");
++int userwt_ready() __asm__("userwt_ready");
++u32 sdk_userwt_preview_send(u32,u32,const u8*,u32,u32,u32,u32) __asm__("sdk_userwt_preview_send");
++void sdk_userwt_preview_receive(const u8*,u32) __asm__("sdk_userwt_preview_receive");
++const void* sdk_userwt_preview_acquire(u32,u32) __asm__("sdk_userwt_preview_acquire");
++void sdk_userwt_preview_mix(void*,i32*) __asm__("sdk_userwt_preview_mix");
++}
++
++namespace {
++struct Vector { u32 reserved; const i32* begin; const i32* end; };
++struct __attribute__((may_alias)) Player { const void* object; u32 key, position; };
++static_assert(sizeof(void*) != 4 || __builtin_offsetof(Player,position) == 8, "Stock preview cursor");
++struct Window {
++    u32 occupied, unused;
++    const i16* data;
++    u8 padding[0x30 - 8 - sizeof(data)];
++    u32 frames, spare, rate;
++    u8 stereo;
++};
++static_assert(__builtin_offsetof(Window,data) == 8 && __builtin_offsetof(Window,frames) == 0x30 &&
++              __builtin_offsetof(Window,stereo) == 0x3c, "Stock preview sample view");
++const u32 duration = 22050, c4_step = 25480119;
++// Only the IPC receiver writes the inbox. The mixer consumes a consistent
++// snapshot once per block. The sample object and its PCM never cross roles.
++struct Inbox { volatile u32 version, opcode, key, bits; };
++Inbox inbox;
++volatile u32 seen;  // audio's acknowledgement of the receiver's latest request
++bool private_request;  // IPC receiver only
++u32 pending_key, pending_bits, active_bits, elapsed;
++SampleView source;
++Window window;
++i16 samples[block_frames];
++
++void post(u32 opcode, u32 key, u32 bits) {
++    ++inbox.version;
++    barrier();
++    inbox.opcode = opcode;
++    inbox.key = key;
++    inbox.bits = bits;
++    barrier();
++    ++inbox.version;
++}
++
++void consume(Player* player) {
++    const u32 version = inbox.version;
++    if (version == seen || (version & 1)) return;
++    barrier();
++    const u32 opcode = inbox.opcode, key = inbox.key, bits = inbox.bits;
++    barrier();
++    if (version != inbox.version) return;
++    pending_key = key;
++    pending_bits = bits;
++    if (opcode == 14) stock<void(void*,u32)>(0x8d50c73e)(player,key);
++    else stock<void(void*)>(0x8d50c72c)(player);
++    barrier();
++    seen = version;
++}
++
++// Use the actual number stock consumed. Stock may stop before a full block.
++// A zero-length window causes its normal end-of-sample and cache release.
++void fill(u32 consumed) {
++    if (consumed > window.frames) consumed = window.frames;
++    elapsed += consumed;
++    const u32 remaining = duration - elapsed;
++    window.frames = remaining < block_frames ? remaining : block_frames;
++    if (!window.frames) return;
++    const u32 bits = active_bits, mask = (1u << bits) - 1;
++    u32 phase = elapsed * c4_step;
++    for (u32 i = 0; i < window.frames; ++i, phase += c4_step) {
++        const u32 index = phase >> (32 - bits);
++        const i32 fraction = i32((phase >> (24 - bits)) & 255);
++        const i32 a = source.data[index * source.channels];
++        const i32 b = source.data[((index + 1) & mask) * source.channels];
++        const i32 pcm = a + (((b - a) * fraction) >> 8);
++        const u32 tail = remaining - i - 1;
++        samples[i] = i16(tail < 256 ? (pcm * i32(tail)) >> 8 : pcm);
++    }
++}
++}
++
++u32 sdk_userwt_preview_send(u32 bus,u32 topic,const u8* msg,u32 size,u32 options,u32 from,u32 to) {
++    const auto send = stock<u32(u32,u32,const u8*,u32,u32,u32,u32)>(0x11a00ec0);
++    const u32 track = byte(kSelectedTrack);
++    if (size != 5 || !msg || msg[0] != 14 || word(kScreen) != kSampleBrowserScreen ||
++        track >= kTracks || track_engine(track) != u32(reinterpret_cast<Address>(userwt_engine_id)) ||
++        userwt_ready() != 1)
++        return send(bus,topic,msg,size,options,from,to);
++    const Vector* v = stock<const Vector*(u32)>(0x8d4d72a8)(track);
++    if (!v || !v->begin || reinterpret_cast<Address>(v->begin) % 4 ||
++        reinterpret_cast<Address>(v->end) <= reinterpret_cast<Address>(v->begin))
++        return send(bus,topic,msg,size,options,from,to);
++    // The same copying transport that stock calls with its stack-local payload.
++    const u8 tagged[8] = {14,msg[1],msg[2],msg[3],msg[4],'W','T',u8(userwt::width_bits(v->begin[0]))};
++    return send(bus,topic,tagged,sizeof(tagged),options,from,to);
++}
++
++void sdk_userwt_preview_receive(const u8* msg,u32 size) {
++    const bool tagged = size == 8 && msg && msg[0] == 14 && msg[5] == 'W' &&
++                        msg[6] == 'T' && msg[7] >= 8 && msg[7] <= 11;
++    const bool plain = size == 5 && msg && msg[0] == 14;
++    const bool stop = size == 1 && msg && msg[0] == 15;
++    // Stock-only sessions keep their original dispatch and timing. Queue the
++    // handoff when crossing from a private audition or replacing a pending one.
++    if (!tagged && (!(plain || stop) || (!private_request && seen == inbox.version))) {
++        stock<void(const u8*,u32)>(0x8d4d83b8)(msg,size);
++        return;
++    }
++    private_request = tagged;
++    const u32 key = stop ? 0 : u32(msg[1]) | u32(msg[2]) << 8 | u32(msg[3]) << 16 | u32(msg[4]) << 24;
++    post(msg[0],key,tagged ? msg[7] : 0);
++}
++
++const void* sdk_userwt_preview_acquire(u32 manager,u32 key) {
++    const void* original = stock<const void*(u32,u32)>(0x8d509d70)(manager,key);
++    if (!original || !pending_bits || key != pending_key) return original;
++    source = stock_sample_view(original);
++    active_bits = pending_bits;
++    elapsed = 0;
++    window.occupied = 1;
++    window.data = samples;
++    window.rate = 44100;
++    window.stereo = 0;
++    window.frames = 0;
++    if (!source.data || !userwt::usable(source.frames, active_bits)) elapsed = duration;
++    fill(0);
++    return &window;
++}
++
++void sdk_userwt_preview_mix(void* state,i32* mix) {
++    Player* player = static_cast<Player*>(state);
++    consume(player);
++    if (player->object == &window && player->position) {
++        fill(player->position);
++        player->position = 0;
++    }
++    stock<void(void*,i32*)>(0x8d50c7ac)(state,mix);
++}
+diff --git a/sdk/platform/opxy-1.2.1/wavetable_surface_cache.hpp b/sdk/platform/opxy-1.2.1/wavetable_surface_cache.hpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..cc84095415ab9be5d36194a73875a6c985aaabac
+--- /dev/null
++++ b/sdk/platform/opxy-1.2.1/wavetable_surface_cache.hpp
+@@ -0,0 +1,73 @@
++#pragma once
++#include <opxy/wavetable_surface.hpp>
++#include <opxy/sample.hpp>
++#include "barrier.hpp"
++
++namespace opxy { namespace platform {
++struct SurfaceCache {
++    volatile u32 request, completed, publishing;
++    volatile u32 track, key, generation, first, frames, bits, warp, reverse;
++    volatile i16 heights[draw::surface_rows][draw::surface_intervals + 1];
++    volatile u32 rows;
++
++    bool want(u32 t, u32 k, u32 g, u32 begin, u32 length, u32 b, u32 bend, bool rev) {
++        if (request && track == t && key == k && generation == g && first == begin &&
++            frames == length && bits == b && warp == bend && reverse == u32(rev)) return false;
++        ++request;
++        barrier();
++        track = t; key = k; generation = g; first = begin; frames = length;
++        bits = b; warp = bend; reverse = rev;
++        barrier();
++        if (!++request) request = 2;
++        barrier();
++        return true;
++    }
++    void prepare(u32 t, u32 k, u32 g, const SampleView& view) {
++        const u32 ticket = request;
++        barrier();
++        if (!ticket || (ticket & 1) || completed == ticket || track != t || key != k || generation != g) return;
++        const u32 start = first, count = frames, b = bits, bend = warp, rev = reverse;
++        barrier();
++        if (request != ticket || !view.data || (view.channels != 1 && view.channels != 2) ||
++            b < 8 || b > 11 || bend > 32767 || start > view.frames || count > view.frames - start ||
++            start + count > 0xffffffffu / view.channels) return;
++        const u32 width = 1u << b, mask = width - 1, cycles = count >> b;
++        if (!cycles || (count & mask)) return;
++        const u32 n = cycles < draw::surface_rows ? cycles : draw::surface_rows;
++        ++publishing;
++        barrier();
++        for (u32 row = 0; row < n; ++row) {
++            const u32 index = draw::surface_cycle(row, n, cycles);
++            const i16* pcm = view.data + (start + index * width) * view.channels;
++            for (u32 col = 0; col < draw::surface_intervals; ++col) {
++                u32 phase = col << 27;
++                if (rev) phase = 0u - phase;
++                phase += ((phase < 0x80000000u ? phase : 0u - phase) >> 16) * bend;
++                const u32 x = phase >> (32 - b), frac = (phase >> (17 - b)) & 32767;
++                const i32 a = pcm[x * view.channels], z = pcm[((x + 1) & mask) * view.channels];
++                heights[row][col] = i16(a + ((z - a) * i32(frac) >> 15));
++            }
++            heights[row][draw::surface_intervals] = heights[row][0];
++        }
++        rows = n;
++        barrier();
++        completed = ticket;
++        barrier();
++        ++publishing;
++    }
++    bool copy(draw::TableSurface& dest) const {
++        const u32 version = publishing;
++        barrier();
++        if ((version & 1) || !request || completed != request) return false;
++        const u32 n = rows;
++        if (!n || n > draw::surface_rows) return false;
++        for (u32 row = 0; row < n; ++row)
++            for (u32 col = 0; col <= draw::surface_intervals; ++col)
++                dest.heights[row][col] = heights[row][col];
++        barrier();
++        if (publishing != version || completed != request) return false;
++        dest.rows = n;
++        return true;
++    }
++};
++}}
+diff --git a/tests/test_pipeline.py b/tests/test_pipeline.py
+index 874ecd3d0ed1c16525eccb180cce20e91ea9d429..57ab3f932faac0c7213cdfa962938b376a8d9c73 100644
+--- a/tests/test_pipeline.py
++++ b/tests/test_pipeline.py
+@@ -111,7 +111,7 @@ class Services(unittest.TestCase):
+         self.assertIn('sample_kernel', native.SDK_UNITS)
+         self.assertNotIn('sample_kernel', units)
+         self.assertEqual(steps(machines), [u for u in units if native.UNIT_SERVICES.get(u) not in
+-                                          ('checkpoint', 'checkpoint_control', 'control', 'aux', 'players', 'master_filter', 'aux_menu', 'motion_runtime', 'input_monitor', 'input_audio', 'input_overlay', 'live_input', 'mixer', 'drum_sends', 'track_stage', 'drum_locks',
++                                          ('userwt_selector', 'checkpoint', 'checkpoint_control', 'control', 'aux', 'players', 'master_filter', 'aux_menu', 'motion_runtime', 'input_monitor', 'input_audio', 'input_overlay', 'live_input', 'mixer', 'drum_sends', 'track_stage', 'drum_locks',
+                                            'drumline', 'synth_shift', 'played_pad', 'idle', 'block_trims',
+                                            'output_slack', 'late_blocks', 'aux_brain', 'kit_controls', 'amp_envelope', 'track_envelope', 'device_identity',
+                                            'telemetry', 'sample_studio', 'master_bus', 'track_instrument', 'player_lifecycle', 'player_buttons', 'player_project', 'player_loops', 'player_global', 'rom_float', 'l2_loader', 'fast_memory')])
+@@ -135,7 +135,7 @@ class Services(unittest.TestCase):
+         self.assertNotIn('drumline_page', native.service_users(machines))
+         self.assertIn('drumline_page', native.service_users(paged))
+         self.assertEqual(steps(paged), [u for u in units if native.UNIT_SERVICES.get(u) not in
+-                                        ('checkpoint', 'checkpoint_control', 'control', 'aux', 'players', 'master_filter', 'aux_menu', 'motion_runtime', 'input_monitor', 'input_audio', 'input_overlay', 'live_input', 'track_stage', 'synth_shift', 'played_pad',
++                                        ('userwt_selector', 'checkpoint', 'checkpoint_control', 'control', 'aux', 'players', 'master_filter', 'aux_menu', 'motion_runtime', 'input_monitor', 'input_audio', 'input_overlay', 'live_input', 'track_stage', 'synth_shift', 'played_pad',
+                                          'idle', 'block_trims', 'output_slack', 'late_blocks', 'aux_brain', 'kit_controls', 'amp_envelope', 'track_envelope',
+                                          'device_identity', 'telemetry', 'sample_studio', 'master_bus', 'track_instrument', 'player_lifecycle', 'player_buttons', 'player_project', 'player_loops', 'player_global', 'rom_float', 'l2_loader', 'fast_memory')])
+         self.assertEqual(native.subset(paged, paged[:1]).extensions, (page,))
+@@ -143,6 +143,9 @@ class Services(unittest.TestCase):
+         self.assertEqual(steps(without), [u for u in units if u not in native.UNIT_SERVICES])
+         self.assertEqual(set(native.object_services(machines).values()), {'samples', 'octaves', 'drums', 'extensions'})
+         self.assertEqual(native.object_services(without), {})
++        sample = next(m for m in machines if m.kind == 'sample')
++        self.assertNotIn('userwt_selector', steps([sample]))
++        self.assertIn('userwt_selector', steps([replace(sample, id='userwt')]))
+ 
+     def test_only_a_service_edit_may_stay_stock(self):
+         profile = copy.deepcopy(config())
+diff --git a/tooling/native.py b/tooling/native.py
+index 05e008a41bd8375a4e80770b3c5fb02cf70ee4d5..bf7fbd4060c42f7899cf2bd1fa055bed98ac4cdb 100644
+--- a/tooling/native.py
++++ b/tooling/native.py
+@@ -380,6 +380,9 @@ def configuration(entries=None, layout=None, memory=STANDARD, late=False):
+     # With it, a heap synth keeps its voices in module memory (voice_heap.on_heap), as the
+     # builder's larger-memory option links its units built for it (builder/core.mjs memoryKit).
+     profile = memory_profile(profile, memory)
++    if any(m.kind == 'sample' and m.id == 'userwt' for m in machines):
++        from . import userwt_selector
++        userwt_selector.configure(profile)
+     definitions = dict(DEFINITIONS)
+     if audio_telemetry.users(machines):
+         definitions.update(TELEMETRY_DEFINITIONS)
+@@ -785,6 +788,10 @@ def plan(machines, profile=None):
+         units += [(f'{m.id}/{Path(step.removeprefix("source:")).stem}.o', m, step) for step in steps]
+         # A machine's own routines (native/<name>.s), assembled into it alone.
+         units += [(f'{m.id}/native_{unit.name}.o', m, 'native:' + unit.name) for unit in m.native]
++    if profile is None and any(m.kind == 'sample' and m.id == 'userwt' for m in machines):
++        from . import userwt_selector
++        profile = config()
++        userwt_selector.configure(profile)
+     services = active_services(profile or config(), service_users(machines))
+     units += sdk_plan(services, [h for h in UNIT_HEADERS.values() if includes_header(machines, h)],
+                       linked_extensions(machines), master_shared(machines))
+@@ -827,13 +834,14 @@ SDK_UNITS = ('divide', 'sample_kernel', 'memory', 'registration', 'registration_
+              'telemetry_protocol', 'telemetry_native', 'telemetry_hooks', 'telemetry_registry', 'device_identity',
+              'device_identity_hooks', 'sample_studio_host', 'sample_studio_hooks', 'sample_studio_audio', 'master_bus',
+              'track_instrument', 'track_instrument_hooks', 'player_lifecycle', 'player_lifecycle_hooks', 'player_buttons', 'player_project', 'player_loops', 'player_global',
+-             rom_float.UNIT, 'l2_loader', 'l2_loader_hooks')
++             rom_float.UNIT, 'l2_loader', 'l2_loader_hooks', 'userwt_selector')
+ # SDK units that exist only for a profile service, linked when a machine needs it.
+ UNIT_SERVICES = dict.fromkeys(('sample_machines', 'sample_hooks', 'sample_callbacks', 'sample_cache',
+                                'sample_cache_stock', 'sample_cache_hooks', 'sample_progress',
+                                'sample_progress_stock', 'pad_assignment', 'pad_assignment_stock', 'drum_page',
+                                'drum_controls_stock', 'sample_slice_clock', 'drum_display_stock', 'sample_overview', 'sample_overview_stock'), 'samples')
+ UNIT_SERVICES.update(dict.fromkeys(('players', 'player_hooks'), 'players'))
++UNIT_SERVICES['userwt_selector'] = 'userwt_selector'
+ UNIT_SERVICES['keyboard_octaves'] = 'octaves'
+ # The l2_loader capability's run-time loader, its request, benchmark-status and background-tick hooks
+ # (tooling/l2_loader.py).
+@@ -1003,7 +1011,7 @@ def service_users(machines):
+             'Sample Studio needs a sample-family machine in the build (the samples service)')
+     checkpoint = any('checkpoint' in e.actions for e in extensions_of(machines))
+     control = any(track_control(m) or 'hidePages' in m.definition for m in machines)
+-    return (users + (['checkpoint'] if checkpoint else []) +
++    return (users + ['userwtSelector' for m in machines if m.kind == 'sample' and m.id == 'userwt'] + (['checkpoint'] if checkpoint else []) +
+             (['checkpointControl'] if checkpoint and control else []) + ['trackControl' for m in machines if track_control(m)] +
+             ['auxTrack' for m in machines if track_control(m) and track_control(m).get('aux')] +
+             ['controlNotes' for m in machines if track_control(m).get('inputNotes')] +
+diff --git a/tooling/userwt_selector.py b/tooling/userwt_selector.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..4a3e615085f297e38a341b9a0f8d59585d82593d
+--- /dev/null
++++ b/tooling/userwt_selector.py
+@@ -0,0 +1,43 @@
++"""TOPO sample selection on the SDK 1.45 profile."""
++from .formats import require
++from .pipeline import check_patch_boundaries
++
++SITES = [{'kind': 'hook',
++  'address': '0x8d4d8a2e',
++  'file_offset': '0x10fc8a',
++  'length': 8,
++  'before': '00dea011c00e0000',
++  'symbol': 'sdk_userwt_preview_send',
++  'service': 'userwt_selector',
++  'call': True},
++ {'kind': 'hook',
++  'address': '0x8d5b199c',
++  'file_offset': '0x1e8bf4',
++  'length': 4,
++  'before': 'f9e30e35',
++  'symbol': 'sdk_userwt_preview_receive',
++  'service': 'userwt_selector',
++  'call': True},
++ {'kind': 'hook',
++  'address': '0x8d50c796',
++  'file_offset': '0x1439f2',
++  'length': 4,
++  'before': 'ffe3edea',
++  'symbol': 'sdk_userwt_preview_acquire',
++  'service': 'userwt_selector',
++  'call': True},
++ {'kind': 'hook',
++  'address': '0x8d512202',
++  'file_offset': '0x14945e',
++  'length': 4,
++  'before': 'ffe3d5d2',
++  'symbol': 'sdk_userwt_preview_mix',
++  'service': 'userwt_selector',
++  'call': True}]
++
++def configure(profile):
++    occupied = {int(p['address'], 16) for p in profile['patches'] if 'address' in p}
++    require(not any(int(p['address'], 16) in occupied for p in SITES), 'TOPO selector site already owned')
++    profile['services']['userwt_selector'] = ['userwtSelector']
++    profile['patches'].extend(dict(p) for p in SITES)
++    check_patch_boundaries(profile, len(profile['patches']))

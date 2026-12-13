@@ -8,6 +8,12 @@ A wavetable synth for the Teenage Engineering OP-XY. Load a WAV from your user s
 
 **SDK 1.42 collection build.** The Open-XY 0.0.8 collection for OP-XY OS 1.2.1 includes TOPO as `userwt`. A fresh build reproduced the baseline firmware digest. For a standalone build, use this repository’s documented SDK requirements. [Collection build and verification](https://github.com/erhenius/OP-XY-Mic-Trigger/blob/c6eddfa88a5ca1095d13f3c20a773ff55aa68e36/docs/BUILDING.md#sdk-142-collection-build)
 
+## SDK 1.45 source candidate
+
+The sample engine, offline rendering and selector tests passed for all four table widths. Generate the candidate from this branch with `python3 tools/package_manager.py` before running the archive check.
+
+The [Open-XY 0.0.8.2 source](https://github.com/etcetc000/open-xy/tree/v0.0.8.2) is pinned at `a87ae166`. Native firmware and hardware checks remain pending for this revision. Earlier release ZIPs retain their original SDK requirements.
+
 ## Install
 
 TOPO 0.2.0 targets **OP-XY OS 1.2.1** and **Open-XY SDK API 1.17**. The release has been checked with TE Builder 0.5.8 build 30.

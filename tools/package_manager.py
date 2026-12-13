@@ -8,7 +8,7 @@ from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 root = Path(__file__).resolve().parents[1]
 parser = argparse.ArgumentParser(description=__doc__)
-parser.add_argument('output', type=Path, nargs='?', default=root / 'release' / f"TOPO-{(root / 'userwt/VERSION').read_text().strip()}.zip")
+parser.add_argument('output', type=Path, nargs='?', default=root / 'release' / f"TOPO-{(root / 'userwt/VERSION').read_text().strip()}-SDK1.45.zip")
 parser.add_argument('--check', action='store_true')
 args = parser.parse_args()
 
