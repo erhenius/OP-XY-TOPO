@@ -19,6 +19,7 @@ using Address=__UINTPTR_TYPE__;
 const u32 kSelectedTrack=0x840a0534, kScreen=0x8400b9d0, kTracks=8, kSampleBrowserScreen=4;
 u32 byte(u32); u32 word(u32); u32 track_engine(u32); Address target(u32);
 template<class F> F* stock(u32 a) {return reinterpret_cast<F*>(target(a));}
+template<class F,u32 A> F* stock_whole(){return stock<F>(A);}
 }}
 """)
     cmd=['c++','-std=c++11','-O2','-Wall','-Wextra','-Werror','-fno-strict-aliasing',

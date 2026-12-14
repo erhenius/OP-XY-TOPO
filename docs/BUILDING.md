@@ -8,7 +8,7 @@ Run these commands from the TOPO repository root. You need Git, Python 3.11 or l
 topo_dir="$PWD"
 sdk_dir="$topo_dir/../open-xy-topo-sdk"
 git clone https://github.com/etcetc000/open-xy.git "$sdk_dir"
-git -C "$sdk_dir" checkout --detach a87ae1662429d27744a6ec8d82a89a70ff5445ff
+git -C "$sdk_dir" checkout --detach 2c4c7f426c7e9ca7e0c123f6551c1a3f0d4053ae
 python3 tools/prepare_sdk.py "$sdk_dir"
 ```
 
@@ -38,7 +38,7 @@ python3 sdk.py build --machine "$topo_dir/userwt" --stock-os "$stock_os" \
   --profiling off --out "$topo_dir/../topo-native-build"
 ```
 
-On Apple silicon, the first build that needs the arithmetic runtime can fetch the SDK-pinned archive and verify its checksum. See the [pinned toolchain documentation](https://github.com/etcetc000/open-xy/blob/a87ae1662429d27744a6ec8d82a89a70ff5445ff/docs/toolchain.md).
+On Apple silicon, the first build that needs the arithmetic runtime can fetch the SDK-pinned archive and verify its checksum. See the [pinned toolchain documentation](https://github.com/etcetc000/open-xy/blob/2c4c7f426c7e9ca7e0c123f6551c1a3f0d4053ae/docs/toolchain.md).
 
 ## Package a release
 

@@ -4,11 +4,11 @@
   "name": "TOPO",
   "machine": "userwt",
   "mode": "combined",
-  "sdkCommit": "a87ae1662429d27744a6ec8d82a89a70ff5445ff",
+  "sdkCommit": "2c4c7f426c7e9ca7e0c123f6551c1a3f0d4053ae",
   "patches": [
     {
-      "path": "integration/sdk-1.45/topo.patch",
-      "sha256": "8bc2355a99d3842546260aada8bceb46b135ae91cc32ad56a47b2d8934c1dcdd"
+      "path": "integration/sdk-1.46/topo.patch",
+      "sha256": "f1f9b2ecf6b736f6baec46d5125fb0788f673036d449c35ddcde7c3c0b8fb524"
     }
   ],
   "claims": [],
