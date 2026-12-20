@@ -7,7 +7,7 @@ extern "C" const draw::SampleOverview* opxy_sample_overview() { return &overview
 
 static bool available;
 static unsigned reads;
-extern "C" bool opxy_userwt_surface(u32, u32, u32, draw::TableSurface* out) {
+extern "C" bool opxy_userwt_surface(u32, u32, u32, userwt::TableSurface* out) {
     ++reads;
     if (!available) return false;
     out->rows=8;
@@ -46,29 +46,30 @@ int main() {
     userwt::DisplayState state{};
     userwt::Frame frame{};
     draw::Input input{};
+    const SampleScreenInput screen{input, false, {}, {}, {}};
     userwt::display_reset(state);
     for (unsigned i=0; i<4; ++i) {
         overview.assigned=i>0; overview.loaded=i>1; overview.frames=2048; overview.end=i==3?2048:19;
-        userwt::display(state,input,frame);
+        userwt::display(state, screen, frame);
         if (!draw::valid(frame)) return 5;
     }
     available=true;
-    userwt::display(state,input,frame);
+    userwt::display(state, screen, frame);
     const unsigned initial=reads;
     if (!userwt::changed_table_surface(state) || !draw::valid(frame)) return 6;
     for (unsigned i=0;i<1000;++i) {
         input.parameters[1]=i%2 ? 0x7fffffff : 0;
-        userwt::display(state,input,frame);
+        userwt::display(state, screen, frame);
         if (!state.ready || reads!=initial || userwt::changed_table_surface(state)) return 7;
         if (frame.nodes[i%2 ? 7 : 0].shade!=3 || frame.nodes[8].x!=draw::hidden_x*draw::unit)
             return 8;
     }
     available=false;
     ++overview.generation;
-    userwt::display(state,input,frame);
+    userwt::display(state, screen, frame);
     if (state.ready || frame.nodes[0].x!=draw::hidden_x*draw::unit) return 9;
     available=true;
-    userwt::display(state,input,frame);
+    userwt::display(state, screen, frame);
     if (!userwt::changed_table_surface(state) || !draw::valid(frame)) return 10;
     userwt::display_reset(state);
     if (userwt::changed_table_surface(state) || state.ready) return 11;
@@ -76,10 +77,10 @@ int main() {
     input.slots[4] = 2 << 29;
     input.shown[0] = 4;
     input.parameters[0] = input.slots[4];
-    userwt::display(state, input, frame);
+    userwt::display(state, screen, frame);
     if (frame.header[0][0] != 'S' || state.bits != 11 || state.warp != 0) return 12;
     input.shown[0] = 0;
-    userwt::display(state, input, frame);
+    userwt::display(state, screen, frame);
     if (frame.header[0][0] != '2' || frame.texts[0].chars[0] != 'S') return 13;
     return 0;
 }

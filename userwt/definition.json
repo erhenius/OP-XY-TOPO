@@ -1,5 +1,5 @@
 {
-  "schema": 1,
+  "schema": 2,
   "id": "userwt",
   "name": "TOPO",
   "parameters": [
@@ -10,13 +10,27 @@
       "mapping": {
         "kind": "enum",
         "labels": [
-          "256",
-          "512",
-          "1024",
-          "2048"
+          {
+            "id": "choice0",
+            "label": "256"
+          },
+          {
+            "id": "choice1",
+            "label": "512"
+          },
+          {
+            "id": "choice2",
+            "label": "1024"
+          },
+          {
+            "id": "choice3",
+            "label": "2048"
+          }
         ]
       },
-      "display": "enum"
+      "slot": 0,
+      "unit": "none",
+      "caption": "enumLabel"
     },
     {
       "id": "position",
@@ -27,7 +41,9 @@
         "minimum": 0,
         "maximum": 1
       },
-      "display": "percent"
+      "slot": 1,
+      "unit": "none",
+      "caption": "stock00to99"
     },
     {
       "id": "warp",
@@ -38,7 +54,9 @@
         "minimum": 0,
         "maximum": 1
       },
-      "display": "percent"
+      "slot": 2,
+      "unit": "none",
+      "caption": "stock00to99"
     },
     {
       "id": "drift",
@@ -49,7 +67,9 @@
         "minimum": 0,
         "maximum": 1
       },
-      "display": "percent"
+      "slot": 3,
+      "unit": "none",
+      "caption": "stock00to99"
     },
     {
       "id": "mode",
@@ -58,13 +78,27 @@
       "mapping": {
         "kind": "enum",
         "labels": [
-          "Clean",
-          "Splice",
-          "Sync",
-          "Both"
+          {
+            "id": "clean",
+            "label": "Clean"
+          },
+          {
+            "id": "splice",
+            "label": "Splice"
+          },
+          {
+            "id": "sync",
+            "label": "Sync"
+          },
+          {
+            "id": "both",
+            "label": "Both"
+          }
         ]
       },
-      "display": "enum"
+      "slot": 4,
+      "unit": "none",
+      "caption": "enumLabel"
     }
   ],
   "presets": {},
@@ -79,5 +113,45 @@
       "texts": 1,
       "palette": 4
     }
+  },
+  "savedOrder": {
+    "parameters": [
+      [
+        "cycle",
+        false,
+        [
+          "choice0",
+          "choice1",
+          "choice2",
+          "choice3"
+        ]
+      ],
+      [
+        "position",
+        false,
+        []
+      ],
+      [
+        "warp",
+        false,
+        []
+      ],
+      [
+        "drift",
+        false,
+        []
+      ],
+      [
+        "mode",
+        false,
+        [
+          "clean",
+          "splice",
+          "sync",
+          "both"
+        ]
+      ]
+    ],
+    "shift": []
   }
 }

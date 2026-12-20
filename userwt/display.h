@@ -1,14 +1,15 @@
 #pragma once
-#include <opxy/draw.hpp>
-#include <opxy/wavetable_surface.hpp>
+#include <opxy/ui/MachineScreen.hpp>
+#include <opxy_generated/userwt/parameters.hpp>
+#include <opxy/ui/Drawing.hpp>
+#include "surface.hpp"
 
 namespace userwt {
 struct DisplayState {
     opxy::u32 ready, changed, track, generation, begin, end, bits, reverse, warp;
-    opxy::draw::TableSurface surface;
+    TableSurface surface;
 };
-using Frame = opxy::draw::Frame<0,0,opxy::draw::surface_rows + 1,1,4>;
-inline const opxy::draw::TableSurface* changed_table_surface(const DisplayState& state) {
+inline const TableSurface* changed_table_surface(const DisplayState& state) {
     return state.changed ? &state.surface : nullptr;
 }
 }

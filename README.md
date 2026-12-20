@@ -1,5 +1,21 @@
 # TOPO
 
+> **SDK 2 development branch** · [Open-XY 072fcc5a](https://github.com/etcetc000/open-xy/commit/072fcc5a66427ec661f6945ed849b21c16851b2c) · [Original source](https://github.com/erhenius/OP-XY-TOPO/tree/4f064cb9607715261316b6df3659eb5c96c4a57d)
+>
+> Host tests cover the wavetable engine and use a test provider for the display surface. The real sample selector and cycle surface provider still need integration. Check sample changes, all four cycle widths and the warp display on the device.
+>
+> Hardware validation is pending. Use the original source for an installation. The existing release files and build instructions target earlier SDKs.
+
+### Check the SDK 2 source
+
+Use the pinned Open-XY checkout in a sibling folder named `open-xy`. From this repository's root, run the following host checks.
+
+```sh
+python3.12 ../open-xy/sdk.py test --no-cpu --machine userwt
+```
+
+---
+
 A wavetable synth for the Teenage Engineering OP-XY. Load a WAV from your user samples, hold a note and turn **Position** to move through its waveforms. Each ridge on the instrument page is one cycle. The white ridge follows your scan, and **Shape** changes the way the oscillator reads it.
 
 ![TOPO scanning forward and back through the 32 cycles of Vowel-256](docs/Topo-scan.gif)

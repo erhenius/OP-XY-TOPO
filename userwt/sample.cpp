@@ -1,5 +1,5 @@
-#include <opxy/sample_engine.hpp>
-#include <opxy/q31.hpp>
+#include <opxy/sample_engine/SampleEngine.hpp>
+#include <opxy/math/Q31.hpp>
 #include "table.h"
 
 namespace userwt {

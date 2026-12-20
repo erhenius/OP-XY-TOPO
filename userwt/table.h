@@ -1,5 +1,5 @@
 #pragma once
-#include <opxy/userwt_cycle.hpp>
+#include "cycle.hpp"
 
 namespace userwt {
 enum Mode { Clean, Splice, Sync, Both };

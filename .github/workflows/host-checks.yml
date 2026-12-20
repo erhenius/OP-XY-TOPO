@@ -1,30 +1,40 @@
-name: TOPO host checks
+name: SDK 2 machine checks
 on: [push, pull_request, workflow_dispatch]
 permissions:
   contents: read
+env:
+  OPEN_XY_REF: 072fcc5a66427ec661f6945ed849b21c16851b2c
 jobs:
-  verify:
+  source:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
+          path: source
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 4f064cb9607715261316b6df3659eb5c96c4a57d
+          path: baseline
           persist-credentials: false
       - uses: actions/checkout@v4
         with:
           repository: etcetc000/open-xy
-          ref: 2c4c7f426c7e9ca7e0c123f6551c1a3f0d4053ae
-          path: build/open-xy
+          ref: ${{ env.OPEN_XY_REF }}
+          path: open-xy
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Verify the release and prepare the pinned SDK
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install host and preview dependencies
         run: |
-          python3 tools/package_manager.py
-          python3 tools/package_manager.py --check
-          python3 tools/prepare_sdk.py build/open-xy
-      - name: Test machine, display and browser audition
-        run: |
-          python3 build/open-xy/sdk.py test --machine userwt --no-cpu
-          python3 tests/offline.py build/open-xy
-          python3 tests/selector.py build/open-xy
+          sudo apt-get update
+          sudo apt-get install -y clang lld
+          python3.12 -m pip install numpy==2.3.5
+      - name: Check saved control order against the original definition
+        run: python3.12 open-xy/sdk.py migrate --dry-run --machine source/userwt --against baseline/userwt/definition.json
+      - name: Test the SDK 2 source
+        run: python3.12 open-xy/sdk.py test --machine source/userwt --no-cpu --host-cxx g++ --cxx clang++
