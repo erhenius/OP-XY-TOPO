@@ -22,7 +22,7 @@ template<class F> F* stock(u32 a) {return reinterpret_cast<F*>(target(a));}
 template<class F,u32 A> F* stock_whole(){return stock<F>(A);}
 }}
 """)
-    cmd=['c++','-std=c++11','-O2','-Wall','-Wextra','-Werror','-fno-strict-aliasing',
+    cmd=['c++','-std=c++17','-O2','-Wall','-Wextra','-Werror','-fno-strict-aliasing',
          '-D__builtin_bfin_ssync()=__atomic_thread_fence(__ATOMIC_SEQ_CST)',
          '-I'+str(top),'-I'+str(sdk/'sdk/include'),'-I'+str(platform),
          str(tests/'selector.cpp'),'-o',str(top/'selector')]

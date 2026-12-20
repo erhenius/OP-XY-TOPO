@@ -24,7 +24,7 @@ def main(tmp):
         dest = tmp / path
         dest.parent.mkdir(parents=True, exist_ok=True)
         dest.write_bytes(data)
-    run(['c++', '-std=c++11', '-O2', '-Wall', '-Werror', '-fno-strict-aliasing',
+    run(['c++', '-std=c++17', '-O2', '-Wall', '-Werror', '-fno-strict-aliasing',
          '-I'+str(ROOT/'userwt'), '-I'+str(SDK/'sdk/include'),
          '-I'+str(SDK/'sdk/platform/opxy-1.2.1'), str(ROOT/'tests/render.cpp'), '-o', str(tmp/'render')])
     def render(file, width=2048, position=0, warp=0, drift=0):
@@ -37,12 +37,12 @@ def main(tmp):
              str(warp), str(drift), str(tmp/'out.raw')])
         raw=(tmp/'out.raw').read_bytes()
         return struct.unpack('<'+'i'*(len(raw)//4),raw), struct.unpack('<'+'h'*(len(pcm)//2),pcm)[::channels]
-    run(['c++','-std=c++11','-O2','-Wall','-Werror',
+    run(['c++','-std=c++17','-O2','-Wall','-Werror',
          '-D__builtin_bfin_ssync()=__atomic_thread_fence(__ATOMIC_SEQ_CST)',
          '-I'+str(ROOT/'userwt'), '-I'+str(SDK/'sdk/include'), '-I'+str(SDK/'sdk/platform/opxy-1.2.1'),
          str(ROOT/'tests/surface.cpp'), '-o', str(tmp/'trace')])
     run([str(tmp/'trace')])
-    run(['c++', '-std=c++11', '-O2', '-Wall', '-Werror',
+    run(['c++', '-std=c++17', '-O2', '-Wall', '-Werror',
          '-I'+str(ROOT/'userwt'), '-I'+str(SDK/'sdk/include'),
          str(ROOT/'tests/modes.cpp'), '-o', str(tmp/'modes')])
     run([str(tmp/'modes')])

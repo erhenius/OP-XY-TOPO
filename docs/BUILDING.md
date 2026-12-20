@@ -1,6 +1,6 @@
 # Build TOPO from source
 
-Run these commands from the TOPO repository root. You need Git, Python 3.11 or later and a C++11 host compiler. A native firmware build also needs a supported Blackfin toolchain and your own compatible OP-XY OS 1.2.1 image. TE Builder handles these inputs through its usual workflow. For a standalone build, use a fresh SDK checkout.
+Run these commands from the TOPO repository root. You need Git, Python 3.11 or later and a C++17 host compiler. A native firmware build also needs a supported Blackfin toolchain and your own compatible OP-XY OS 1.2.1 image. TE Builder handles these inputs through its usual workflow. For a standalone build, use a fresh SDK checkout.
 
 ## Prepare the SDK
 
