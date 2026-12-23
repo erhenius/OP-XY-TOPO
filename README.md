@@ -1,10 +1,10 @@
 # TOPO
 
-> **SDK 2 development branch** · [Open-XY 072fcc5a](https://github.com/etcetc000/open-xy/commit/072fcc5a66427ec661f6945ed849b21c16851b2c) · [Original source](https://github.com/erhenius/OP-XY-TOPO/tree/4f064cb9607715261316b6df3659eb5c96c4a57d)
+> **SDK 2 on main** · [Open-XY SDK 2 · 387f6132](https://github.com/etcetc000/open-xy/commit/387f61321ff725949a370529003f1bffd57339d8) · [SDK 1.46 source](https://github.com/erhenius/OP-XY-TOPO/tree/4f064cb9607715261316b6df3659eb5c96c4a57d)
 >
 > Host tests cover the wavetable engine and use a test provider for the display surface. The real sample selector and cycle surface provider still need integration. Check sample changes, all four cycle widths and the warp display on the device.
 >
-> Hardware validation is pending. Use the original source for an installation. The existing release files and build instructions target earlier SDKs.
+> The sample host test and preview passed. The saved-control comparison passed. Hardware validation is pending. Use the linked SDK 1.46 revision for older packages and instructions.
 
 ### Check the SDK 2 source
 
@@ -24,9 +24,9 @@ A wavetable synth for the Teenage Engineering OP-XY. Load a WAV from your user s
 
 **Earlier SDK 1.42 collection.** The Open-XY 0.0.8 collection for OP-XY OS 1.2.1 includes TOPO as `userwt`. A fresh build reproduced the baseline firmware digest. For a standalone build, use this repository’s documented SDK requirements. [Collection build and verification](https://github.com/erhenius/OP-XY-Mic-Trigger/blob/c6eddfa88a5ca1095d13f3c20a773ff55aa68e36/docs/BUILDING.md#sdk-142-collection-build)
 
-## SDK 1.46 source
+## Legacy SDK 1.46 source
 
-**[Download the SDK 1.46 source ZIP](https://github.com/erhenius/OP-XY-TOPO/raw/refs/heads/main/release/TOPO-0.2.0-SDK1.46.zip)** · [Open-XY v0.0.8.5](https://github.com/etcetc000/open-xy/tree/v0.0.8.5) · OP-XY OS 1.2.1
+**[Download the SDK 1.46 source ZIP](https://github.com/erhenius/OP-XY-TOPO/raw/4f064cb9607715261316b6df3659eb5c96c4a57d/release/TOPO-0.2.0-SDK1.46.zip)** · [Open-XY v0.0.8.5](https://github.com/etcetc000/open-xy/tree/v0.0.8.5) · OP-XY OS 1.2.1
 
 The host checks passed. The Linux Blackfin development build matched a fresh rebuild. Hardware testing is pending. This package contains source code. Supply your own stock OS for the build.
 
@@ -36,7 +36,7 @@ The sample engine, offline rendering and selector tests passed for all four tabl
 
 TOPO 0.2.0 targets **OP-XY OS 1.2.1** and **Open-XY SDK API 1.17**. The release has been checked with TE Builder 0.5.8 build 30.
 
-1. In TE Builder, choose **File → Import Machine or Extension ZIP…** and open `TOPO-0.2.0.zip`. [Download the install ZIP](https://github.com/erhenius/OP-XY-TOPO/raw/refs/heads/main/release/TOPO-0.2.0.zip)
+1. In TE Builder, choose **File → Import Machine or Extension ZIP…** and open `TOPO-0.2.0.zip`. [Download the install ZIP](https://github.com/erhenius/OP-XY-TOPO/raw/4f064cb9607715261316b6df3659eb5c96c4a57d/release/TOPO-0.2.0.zip)
 2. In **Available**, select **TOPO 0.2.0**, queue the change, and build and stage for the intended XY. If you already use **User Wavetable**, select the new version on its existing row. Both names use machine ID `userwt`.
 3. On an instrument track, select **userwt** in the XY’s stock machine picker and load the default preset. The picker displays the internal ID. Hold a note and sweep K2. **Glass** moves from a sine toward a third harmonic. The **Reed** preset brings in a second harmonic instead.
 

@@ -1,5 +1,7 @@
 # Build TOPO from source
 
+> For current development, use the [SDK 2 checks on main](../README.md). The packaging and device instructions below refer to earlier releases. For the 1.46 build, start from the [matching source](https://github.com/erhenius/OP-XY-TOPO/tree/4f064cb9607715261316b6df3659eb5c96c4a57d).
+
 Run these commands from the TOPO repository root. You need Git, Python 3.11 or later and a C++11 host compiler. A native firmware build also needs a supported Blackfin toolchain and your own compatible OP-XY OS 1.2.1 image. TE Builder handles these inputs through its usual workflow. For a standalone build, use a fresh SDK checkout.
 
 ## Prepare the SDK
